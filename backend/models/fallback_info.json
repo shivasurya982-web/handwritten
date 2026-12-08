@@ -1,0 +1,19 @@
+{
+  "model_name": "mnist_mlp_fallback",
+  "model_type": "sklearn_mlp_fallback",
+  "framework": "Scikit-learn MLPClassifier (Local Fallback)",
+  "dataset": "MNIST (60,000 train / 10,000 test)",
+  "input_shape": [
+    28,
+    28,
+    1
+  ],
+  "hidden_layers": [
+    256,
+    128
+  ],
+  "activation": "relu",
+  "solver": "adam",
+  "iterations_trained": 20,
+  "trained_at_utc": "2026-12-06T06:15:51.230744+00:00"
+}
