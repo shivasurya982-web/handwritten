@@ -137,6 +137,14 @@ def test_health_exposes_all_mode_readiness(client):
     assert data["modes"]["number"]["ready"] is True
 
 
+def test_spa_root_and_unknown_api_route(client):
+    r_root = client.get("/")
+    assert r_root.status_code == 200
+    r_api_404 = client.get("/api/does-not-exist")
+    assert r_api_404.status_code == 404
+    assert r_api_404.get_json()["code"] == "NOT_FOUND"
+
+
 def test_predict_digit_endpoint_and_multipart_upload(client):
     ring = Image.new("RGB", (280, 280), (255, 255, 255))
     draw = ImageDraw.Draw(ring)

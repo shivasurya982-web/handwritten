@@ -1,0 +1,15 @@
+.git
+.gitignore
+**/.venv
+**/.venv-wsl
+**/__pycache__
+**/.pytest_cache
+**/node_modules
+frontend/dist
+backend/dataset/*.npz
+backend/dataset/emnist/*
+backend/dataset/iam/*
+.env
+backend/.env
+frontend/.env
+*.log

@@ -188,9 +188,12 @@ git remote add origin https://github.com/<your-username>/<your-repo>.git
 git push -u origin main
 ```
 
-### Deployment Overview
-- **Backend (Render / Railway / Fly.io — Linux)**: Set root directory to `backend`, install `requirements.txt`, and run `gunicorn -b 0.0.0.0:$PORT app:app`. Set `CORS_ORIGINS` to your deployed frontend URL.
-- **Frontend (Vercel / Netlify)**: Set root directory to `frontend`, build command `npm run build`, output directory `dist`, and environment variable `VITE_API_BASE_URL=https://<your-backend-url>/api`.
+### Deploy All-in-One on Render (Free Tier Blueprint)
+The repository includes [render.yaml](render.yaml), [Dockerfile](Dockerfile), and [backend/requirements-prod.txt](backend/requirements-prod.txt) so Render builds both the React UI and Flask ML backend into one unified web service (zero CORS configuration needed, under 512 MB RAM):
+
+1. Sign in to [Render](https://render.com) with your GitHub account.
+2. Click **New + → Blueprint** and select `shivasurya982-web/handwritten`.
+3. Click **Apply** — Render builds the Docker image (`frontend/dist` + Flask + Gunicorn), checks `/api/health`, and gives you a live public `https://*.onrender.com` URL.
 
 ## License
 

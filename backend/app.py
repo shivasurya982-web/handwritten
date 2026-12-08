@@ -5,12 +5,13 @@ from __future__ import annotations
 import json
 import logging
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Optional, Tuple
 
-from flask import Flask, jsonify, request
+from flask import Flask, jsonify, request, send_from_directory
 from flask_cors import CORS
 
-from config import Config
+from config import BASE_DIR, Config
 from preprocessing.image_processing import EmptyCanvasError, InvalidImageError
 from recognition.character_recognizer import CharacterRecognizer
 from recognition.digit_recognizer import DigitRecognizer
@@ -255,6 +256,33 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
             )
 
         return _run_prediction(_handle_text)
+
+    FRONTEND_DIST_DIR = BASE_DIR.parent / "frontend" / "dist"
+
+    @app.get("/")
+    def serve_spa_index():
+        if FRONTEND_DIST_DIR.exists() and (FRONTEND_DIST_DIR / "index.html").exists():
+            return send_from_directory(FRONTEND_DIST_DIR, "index.html")
+        return jsonify(
+            {
+                "service": "handwritten-text-recognizer-api",
+                "status": "running",
+                "health": "/api/health",
+            }
+        ), 200
+
+    @app.get("/<path:asset_path>")
+    def serve_spa_assets(asset_path: str):
+        if asset_path.startswith("api/"):
+            return jsonify({"error": "Endpoint not found.", "code": "NOT_FOUND"}), 404
+        if FRONTEND_DIST_DIR.exists():
+            dist_root = FRONTEND_DIST_DIR.resolve()
+            candidate = (dist_root / asset_path).resolve()
+            if candidate.is_relative_to(dist_root) and candidate.is_file():
+                return send_from_directory(dist_root, asset_path)
+            if (dist_root / "index.html").exists():
+                return send_from_directory(dist_root, "index.html")
+        return jsonify({"error": "Endpoint not found.", "code": "NOT_FOUND"}), 404
 
     @app.errorhandler(404)
     def handle_not_found(_err):
