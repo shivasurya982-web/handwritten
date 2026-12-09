@@ -206,7 +206,7 @@ def test_predict_character_and_text_modes_handle_blank_and_valid_inputs(client):
         assert 0.0 <= d_char["confidence"] <= 100.0
 
     if health["modes"]["text"]["ready"]:
-        # Mode 4: Single word
+        # Mode 4: Single word (including uphill-sloped SURYA)
         word_img = np.full((160, 460), 255, dtype=np.uint8)
         cv2.putText(word_img, "HELLO", (30, 110), cv2.FONT_HERSHEY_SIMPLEX, 2.2, 0, 8)
         r_word = client.post(
@@ -215,6 +215,19 @@ def test_predict_character_and_text_modes_handle_blank_and_valid_inputs(client):
         )
         assert r_word.status_code == 200
         assert len(r_word.get_json()["recognized_text"]) >= 3
+
+        surya_img = np.full((300, 560), 255, dtype=np.uint8)
+        for i, ch in enumerate("SURYA"):
+            cv2.putText(
+                surya_img, ch, (110 + i * 62, 200 - i * 14),
+                cv2.FONT_HERSHEY_SIMPLEX, 2.0, 0, 10,
+            )
+        r_surya = client.post(
+            "/api/predict/text",
+            json={"image": _img_to_data_url(Image.fromarray(surya_img, mode="L")), "mode": "paragraph"},
+        )
+        assert r_surya.status_code == 200
+        assert r_surya.get_json()["recognized_text"].upper() == "SURYA"
 
         # Mode 5: Multi-line paragraph
         para_img = np.full((260, 560), 255, dtype=np.uint8)

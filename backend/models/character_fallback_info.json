@@ -1,7 +1,8 @@
 {
   "model_name": "emnist_letters_fallback",
   "model_type": "sklearn_mlp_fallback",
-  "framework": "Scikit-learn MLPClassifier (Local EMNIST Fallback)",
+  "feature_mode": "hog_pixels",
+  "framework": "Scikit-learn MLPClassifier + OpenCV HOG (Local EMNIST Fallback)",
   "dataset": "EMNIST ByClass (52 classes)",
   "input_shape": [
     28,
@@ -67,6 +68,6 @@
     384,
     192
   ],
-  "iterations_trained": 14,
-  "trained_at_utc": "2026-12-08T11:10:51.930269+00:00"
+  "iterations_trained": 15,
+  "trained_at_utc": "2026-12-09T06:02:29.888579+00:00"
 }

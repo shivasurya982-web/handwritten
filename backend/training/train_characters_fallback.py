@@ -1,4 +1,4 @@
-"""Train local scikit-learn EMNIST fallback models for Mode 3 & Mode 4/5 fallback.
+"""Train local scikit-learn EMNIST fallback models using HOG + Pixel features.
 
 Trains:
 1. character_fallback_mlp.pkl (52 classes: A-Z, a-z) for Mode 3 Alphabet Recognition
@@ -26,7 +26,7 @@ if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
 from config import Config  # noqa: E402
-from preprocessing.image_processing import preprocess_mnist_array  # noqa: E402
+from preprocessing.image_processing import extract_hog_pixel_features  # noqa: E402
 from training.emnist_loader import load_emnist_byclass  # noqa: E402
 
 
@@ -61,13 +61,15 @@ def _train_single_mlp(
     x_sub, y_sub = _balanced_subsample(
         x_train_raw, y_train, max_per_class=max_per_class, seed=Config.RANDOM_SEED
     )
-    x_train_flat = preprocess_mnist_array(x_sub).reshape(len(x_sub), -1)
-    x_test_flat = preprocess_mnist_array(x_test_raw).reshape(len(x_test_raw), -1)
+    print(f"Extracting HOG + Pixel features for {label}...", flush=True)
+    x_train_feats = extract_hog_pixel_features(x_sub)
+    x_test_feats = extract_hog_pixel_features(x_test_raw)
 
     num_classes = len(mapping)
     print(
-        f"Training {label} ({num_classes} classes, {len(x_train_flat)} balanced train / "
-        f"{len(x_test_flat)} test samples)..."
+        f"Training {label} ({num_classes} classes, {len(x_train_feats)} balanced train / "
+        f"{len(x_test_feats)} test samples, {x_train_feats.shape[1]} features)...",
+        flush=True,
     )
 
     clf = MLPClassifier(
@@ -84,10 +86,10 @@ def _train_single_mlp(
         random_state=Config.RANDOM_SEED,
         verbose=True,
     )
-    clf.fit(x_train_flat, y_sub)
+    clf.fit(x_train_feats, y_sub)
 
-    y_pred = clf.predict(x_test_flat)
-    y_probs = clf.predict_proba(x_test_flat)
+    y_pred = clf.predict(x_test_feats)
+    y_probs = clf.predict_proba(x_test_feats)
     test_acc = float(accuracy_score(y_test, y_pred))
     test_loss = float(log_loss(y_test, y_probs, labels=list(range(num_classes))))
 
@@ -104,15 +106,17 @@ def _train_single_mlp(
     payload = {
         "model": clf,
         "mapping": mapping,
+        "feature_mode": "hog_pixels",
         "model_type": "sklearn_mlp_fallback",
     }
     joblib.dump(payload, model_path, compress=3)
 
     metrics_payload = {
         "model_type": "sklearn_mlp_fallback",
+        "feature_mode": "hog_pixels",
         "dataset": f"EMNIST ByClass ({num_classes} classes)",
         "num_classes": num_classes,
-        "train_samples_used": int(len(x_train_flat)),
+        "train_samples_used": int(len(x_train_feats)),
         "test_samples": int(len(y_test)),
         "correct_predictions": int((y_pred == y_test).sum()),
         "test_accuracy": test_acc,
@@ -138,7 +142,8 @@ def _train_single_mlp(
         info_payload = {
             "model_name": label,
             "model_type": "sklearn_mlp_fallback",
-            "framework": "Scikit-learn MLPClassifier (Local EMNIST Fallback)",
+            "feature_mode": "hog_pixels",
+            "framework": "Scikit-learn MLPClassifier + OpenCV HOG (Local EMNIST Fallback)",
             "dataset": f"EMNIST ByClass ({num_classes} classes)",
             "input_shape": [Config.IMG_HEIGHT, Config.IMG_WIDTH, 1],
             "num_classes": num_classes,
@@ -151,17 +156,17 @@ def _train_single_mlp(
             json.dump(info_payload, f, indent=2)
 
     print(
-        f"{label} complete. Test Accuracy: {test_acc * 100:.2f}% | Test Loss: {test_loss:.4f}"
+        f"{label} complete. Test Accuracy: {test_acc * 100:.2f}% | Test Loss: {test_loss:.4f}",
+        flush=True,
     )
     return metrics_payload
 
 
-def train_character_fallbacks() -> None:
+def train_character_fallbacks(force: bool = False) -> None:
     """Train both 52-class alphabet fallback and 62-class alphanumeric fallback."""
     Config.MODELS_DIR.mkdir(parents=True, exist_ok=True)
 
-    # 1. Letters-only (A-Z, a-z -> 52 classes)
-    if not Config.CHAR_FALLBACK_MODEL_PATH.exists():
+    if force or not Config.CHAR_FALLBACK_MODEL_PATH.exists():
         x_tr_l, y_tr_l, x_te_l, y_te_l, map_l = load_emnist_byclass(letters_only=True)
         _train_single_mlp(
             x_tr_l,
@@ -176,8 +181,7 @@ def train_character_fallbacks() -> None:
             label="emnist_letters_fallback",
         )
 
-    # 2. Full ByClass (0-9, A-Z, a-z -> 62 classes)
-    if not Config.ALPHANUM_FALLBACK_MODEL_PATH.exists():
+    if force or not Config.ALPHANUM_FALLBACK_MODEL_PATH.exists():
         x_tr_all, y_tr_all, x_te_all, y_te_all, map_all = load_emnist_byclass(
             letters_only=False
         )
@@ -196,4 +200,4 @@ def train_character_fallbacks() -> None:
 
 
 if __name__ == "__main__":
-    train_character_fallbacks()
+    train_character_fallbacks(force="--force" in sys.argv)

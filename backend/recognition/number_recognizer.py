@@ -28,7 +28,7 @@ class NumberRecognizer:
         """Recognize an ordered multi-digit handwritten number (e.g., 123, 20261208)."""
         pil_img = decode_image_bytes(image_input)
         gray = flatten_to_grayscale(pil_img)
-        fg_gray, _ = extract_foreground(gray, denoise=True, deskew=True)
+        fg_gray, _ = extract_foreground(gray, denoise=True, deskew=False)
 
         crops = segment_characters(fg_gray, split_touching=True)
         if not crops:

@@ -50,12 +50,12 @@ flowchart TB
 - **MNIST Digits (`10,000` test images — `fallback_mlp.pkl`)**:
   - Test Accuracy: **`97.90%`**
   - Test Loss (log loss): **`0.0967`**
-- **EMNIST Letters `A–Z, a–z` (`114,096` balanced train / `58,405` test images — `character_fallback_mlp.pkl`)**:
-  - Test Accuracy: **`75.21%`** across 52 case-sensitive classes
-  - Test Loss: **`0.6171`**
-- **EMNIST Alphanumeric `0–9, A–Z, a–z` (`123,896` balanced train / `116,323` test images — `alphanum_fallback_mlp.pkl`)**:
-  - Test Accuracy: **`76.08%`** across 62 classes
-  - Test Loss: **`0.6659`**
+- **EMNIST Letters `A–Z, a–z` (`114,096` balanced train / `58,405` test images — `character_fallback_mlp.pkl`, HOG + Pixels)**:
+  - Test Accuracy: **`73.87%`** across 52 case-sensitive classes
+  - Test Loss: **`0.5767`**
+- **EMNIST Alphanumeric `0–9, A–Z, a–z` (`123,896` balanced train / `116,323` test images — `alphanum_fallback_mlp.pkl`, HOG + Pixels)**:
+  - Test Accuracy: **`77.71%`** across 62 classes
+  - Test Loss: **`0.5642`**
 
 *(On Linux / WSL2 / Google Colab where TensorFlow native libraries are not blocked by Windows Application Control, run `training/train_digits.py`, `training/train_characters.py`, and `training/train_text.py` to generate and serve `digit_model.keras`, `character_model.keras`, and `crnn_text_model.keras` with genuine CNN/CRNN accuracy, loss, CER, and WER metrics.)*
 

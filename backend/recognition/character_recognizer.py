@@ -12,6 +12,7 @@ import numpy as np
 from config import Config
 from preprocessing.image_processing import (
     encode_preview_data_url,
+    extract_hog_pixel_features,
     preprocess_image_input,
 )
 
@@ -24,6 +25,7 @@ class CharacterRecognizer:
     def __init__(self) -> None:
         self._model: Optional[Any] = None
         self._mapping: Dict[int, str] = {}
+        self._feature_mode: str = "pixels"
         self._model_type: Optional[str] = None
         self._keras_failed: bool = False
 
@@ -43,6 +45,7 @@ class CharacterRecognizer:
                     self._mapping = {
                         int(k): v for k, v in info.get("label_mapping", {}).items()
                     }
+                self._feature_mode = "pixels"
                 self._model_type = "keras_cnn"
                 logger.info("EMNIST Character CNN loaded.")
                 return self._model, self._model_type
@@ -55,8 +58,9 @@ class CharacterRecognizer:
                 payload = joblib.load(Config.CHAR_FALLBACK_MODEL_PATH)
                 self._model = payload["model"]
                 self._mapping = {int(k): v for k, v in payload["mapping"].items()}
+                self._feature_mode = payload.get("feature_mode", "pixels")
                 self._model_type = "sklearn_mlp_fallback"
-                logger.info("EMNIST Character sklearn fallback loaded.")
+                logger.info("EMNIST Character sklearn fallback loaded (%s).", self._feature_mode)
                 return self._model, self._model_type
             except Exception:
                 logger.exception("Failed to load character fallback model.")
@@ -66,6 +70,7 @@ class CharacterRecognizer:
     def reset(self) -> None:
         self._model = None
         self._mapping = {}
+        self._feature_mode = "pixels"
         self._model_type = None
         self._keras_failed = False
 
@@ -91,6 +96,9 @@ class CharacterRecognizer:
 
         if model_type == "keras_cnn":
             raw_probs = model.predict(tensor, verbose=0)[0]
+        elif self._feature_mode == "hog_pixels":
+            feats = extract_hog_pixel_features(tensor)
+            raw_probs = model.predict_proba(feats)[0]
         else:
             raw_probs = model.predict_proba(tensor.reshape(1, -1))[0]
 

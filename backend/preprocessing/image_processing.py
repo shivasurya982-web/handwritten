@@ -120,8 +120,21 @@ def extract_foreground(
     border_median = float(np.median(border))
     border_std = float(np.std(border))
 
-    # Invert dark ink on light paper into bright foreground on black background
-    if border_median > 127.0:
+    is_light_bg = border_median > 127.0
+    is_camera_photo = is_light_bg and (border_median < 245.0 or border_std >= 5.0) and min(gray.shape) >= 64
+
+    if is_camera_photo:
+        # Flatten uneven paper shadows using a large morphological closing background estimate
+        k_size = max(21, (min(gray.shape) // 10) | 1)
+        k_size = min(k_size, 65)
+        bg_kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k_size, k_size))
+        paper_bg = cv2.morphologyEx(gray, cv2.MORPH_CLOSE, bg_kernel)
+        inv = np.clip(paper_bg.astype(np.int16) - gray.astype(np.int16), 0, 255).astype(np.uint8)
+        # Boost contrast of faint pen ink relative to flattened paper
+        p_max = int(inv.max())
+        if p_max > 25:
+            inv = np.clip(inv.astype(np.float32) * (255.0 / p_max), 0, 255).astype(np.uint8)
+    elif is_light_bg:
         inv = 255 - gray
     else:
         inv = gray.copy()
@@ -130,31 +143,16 @@ def extract_foreground(
     if int(inv.max()) < 22 or int((inv > 18).sum()) < 6:
         raise EmptyCanvasError("Canvas is empty. Please draw or upload handwriting first.")
 
-    if denoise and border_std >= 10.0 and min(inv.shape) >= 16:
+    if denoise and is_camera_photo and min(inv.shape) >= 16:
         blurred = cv2.GaussianBlur(inv, (3, 3), 0)
     else:
         blurred = inv
 
-    # Use adaptive thresholding for uneven lighting (camera photos); Otsu for clean scans/canvases
-    if border_std >= 18.0 and min(inv.shape) >= 32:
-        block_size = max(15, (min(inv.shape) // 16) | 1)
-        binary = cv2.adaptiveThreshold(
-            blurred,
-            255,
-            cv2.ADAPTIVE_THRESH_GAUSSIAN_C,
-            cv2.THRESH_BINARY,
-            block_size,
-            -10,
-        )
-        kernel = np.ones((2, 2), np.uint8)
-        binary = cv2.morphologyEx(binary, cv2.MORPH_OPEN, kernel)
-        # Preserve soft stroke intensities where adaptive mask is active
-        fg_gray = np.where(binary > 0, np.clip(inv, 0, 255), 0).astype(np.uint8)
-    else:
-        _, binary = cv2.threshold(blurred, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
-        # Keep anti-aliased stroke shades while removing faint compression artifacts
-        fg_gray = np.where((binary > 0) & (inv > 16), inv, 0).astype(np.uint8)
-        binary = np.where(fg_gray > 0, 255, 0).astype(np.uint8)
+    _, binary = cv2.threshold(blurred, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    # Keep anti-aliased stroke shades while removing faint background/shadow noise
+    noise_floor = 24 if is_camera_photo else 16
+    fg_gray = np.where((binary > 0) & (inv > noise_floor), inv, 0).astype(np.uint8)
+    binary = np.where(fg_gray > 0, 255, 0).astype(np.uint8)
 
     if int((binary > 0).sum()) < 6:
         raise EmptyCanvasError("Canvas is empty. Please draw or upload handwriting first.")
@@ -172,25 +170,28 @@ def deskew_foreground(fg_gray: np.ndarray, max_angle_deg: float = 15.0) -> np.nd
     if len(coords) < 30:
         return fg_gray
 
-    # Only deskew wide regions (words/lines); tall single strokes like '1' shouldn't be rotated
     y_span = int(coords[:, 0].max() - coords[:, 0].min()) + 1
     x_span = int(coords[:, 1].max() - coords[:, 1].min()) + 1
     if x_span < max(24, int(1.3 * y_span)):
         return fg_gray
 
     pts = coords[:, ::-1].astype(np.float32)  # (x, y)
-    rect = cv2.minAreaRect(pts)
-    angle = float(rect[-1])
-    if angle < -45.0:
-        angle = 90.0 + angle
-    elif angle > 45.0:
-        angle = angle - 90.0
+    (_cx, _cy), (rect_w, rect_h), raw_angle = cv2.minAreaRect(pts)
+    # Normalize OpenCV 4.x angle so 0 deg corresponds to horizontal orientation
+    angle = float(raw_angle)
+    if rect_w < rect_h:
+        angle -= 90.0
+    if angle > 45.0:
+        angle -= 90.0
+    elif angle < -45.0:
+        angle += 90.0
 
     if abs(angle) < 1.0 or abs(angle) > max_angle_deg:
         return fg_gray
 
     h, w = fg_gray.shape
     center = (w / 2.0, h / 2.0)
+    # Positive angle in getRotationMatrix2D rotates counter-clockwise to undo tilt
     rot_mat = cv2.getRotationMatrix2D(center, angle, 1.0)
     rotated = cv2.warpAffine(
         fg_gray,
@@ -201,6 +202,31 @@ def deskew_foreground(fg_gray: np.ndarray, max_angle_deg: float = 15.0) -> np.nd
         borderValue=0,
     )
     return rotated
+
+
+_HOG_DESCRIPTOR = cv2.HOGDescriptor((28, 28), (14, 14), (7, 7), (7, 7), 9)
+
+
+def extract_hog_pixel_features(images: np.ndarray) -> np.ndarray:
+    """Extract combined [normalized 28x28 pixels (784) + HOG (324)] features."""
+    arr = np.asarray(images)
+    if arr.ndim == 4:
+        arr = arr[..., 0]
+    elif arr.ndim == 2:
+        arr = np.expand_dims(arr, axis=0)
+
+    if np.issubdtype(arr.dtype, np.floating) and float(arr.max()) <= 1.0:
+        uint8_imgs = np.clip(np.round(arr * 255.0), 0, 255).astype(np.uint8)
+        float_imgs = arr.astype(np.float32)
+    else:
+        uint8_imgs = np.clip(arr, 0, 255).astype(np.uint8)
+        float_imgs = uint8_imgs.astype(np.float32) / 255.0
+
+    pixels_flat = float_imgs.reshape(len(float_imgs), -1)
+    hog_feats = np.array(
+        [_HOG_DESCRIPTOR.compute(im) for im in uint8_imgs], dtype=np.float32
+    )
+    return np.hstack([pixels_flat, hog_feats]).astype(np.float32)
 
 
 def _shift_image_bilinear(image: np.ndarray, dy: float, dx: float) -> np.ndarray:

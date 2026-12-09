@@ -4,9 +4,9 @@ import { Eraser, Sparkles, Undo2 } from "lucide-react";
 const MODE_CANVAS_CONFIG = {
   digit: { width: 280, height: 280, defaultBrush: 18, placeholder: "Write 0–9" },
   character: { width: 280, height: 280, defaultBrush: 16, placeholder: "Write A–Z or a–z" },
-  number: { width: 520, height: 200, defaultBrush: 12, placeholder: "Write e.g. 2026" },
-  word: { width: 520, height: 200, defaultBrush: 10, placeholder: "Write a word" },
-  paragraph: { width: 560, height: 300, defaultBrush: 8, placeholder: "Write lines of text" },
+  number: { width: 520, height: 200, defaultBrush: 13, placeholder: "Write e.g. 2026" },
+  word: { width: 520, height: 200, defaultBrush: 12, placeholder: "Write a word" },
+  paragraph: { width: 560, height: 300, defaultBrush: 10, placeholder: "Write lines of text" },
 };
 
 const BRUSH_OPTIONS = [
